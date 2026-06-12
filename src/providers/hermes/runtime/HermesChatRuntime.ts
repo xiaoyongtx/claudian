@@ -30,14 +30,20 @@ import type {
 	ToolCallInfo,
 } from '../../../core/types';
 import type ClaudianPlugin from '../../../main';
+import { stripCurrentNoteContext } from '../../../utils/context';
 import { getEnhancedPath } from '../../../utils/env';
 import { getVaultPath } from '../../../utils/path';
+import {
+	buildContextFromHistory,
+	buildPromptWithHistoryContext,
+} from '../../../utils/session';
 import {
 	AcpClientConnection,
 	AcpJsonRpcTransport,
 	type AcpReadTextFileRequest,
 	type AcpRequestPermissionRequest,
 	type AcpRequestPermissionResponse,
+	type AcpResolvedSessionThoughtLevelState,
 	type AcpSessionNotification,
 	AcpSessionUpdateNormalizer,
 	AcpSubprocess,
@@ -45,10 +51,12 @@ import {
 	type AcpUsageUpdate,
 	type AcpWriteTextFileRequest,
 	buildAcpUsageInfo,
+	extractAcpSessionThoughtLevelState,
 } from '../../acp';
 import { HERMES_PROVIDER_CAPABILITIES } from '../capabilities';
 import {
 	decodeHermesModelId,
+	HERMES_DEFAULT_THINKING_LEVEL,
 	isHermesModelSelectionId,
 } from '../models';
 import { getHermesProviderSettings } from '../settings';
@@ -120,6 +128,7 @@ export class HermesChatRuntime implements ChatRuntime {
 	private sessionCwds = new Map<string, string>();
 	private sessionId: string | null = null;
 	private readonly sessionUpdateNormalizer = new AcpSessionUpdateNormalizer();
+	private thoughtLevelState: AcpResolvedSessionThoughtLevelState | null = null;
 	private transport: AcpJsonRpcTransport | null = null;
 	private unregisterTransportClose: (() => void) | null = null;
 
@@ -243,6 +252,16 @@ export class HermesChatRuntime implements ChatRuntime {
 
 		const cwd = getVaultPath(this.plugin.app) ?? process.cwd();
 
+		// History injection fallback: when the session was invalidated (loadSession failed)
+		// but we have conversation history, inject it into the prompt so the new session
+		// has context from the previous conversation.
+		let promptToSend = turn.prompt;
+		if (!this.sessionId && conversationHistory && conversationHistory.length > 0) {
+			const historyContext = buildContextFromHistory(conversationHistory);
+			const actualPrompt = stripCurrentNoteContext(turn.prompt);
+			promptToSend = buildPromptWithHistoryContext(historyContext, turn.prompt, actualPrompt, conversationHistory);
+		}
+
 		if (!this.sessionId) {
 			const sessionId = await this.createSession(cwd);
 			if (!sessionId) {
@@ -278,7 +297,7 @@ export class HermesChatRuntime implements ChatRuntime {
 		}
 
 		const promptPromise = this.connection.prompt({
-			prompt: [{ type: 'text', text: turn.prompt }],
+			prompt: [{ type: 'text', text: promptToSend }],
 			sessionId,
 		}).then((response) => {
 			if (response.userMessageId) {
@@ -621,6 +640,9 @@ export class HermesChatRuntime implements ChatRuntime {
 			this.loadedSessionId = response.sessionId;
 			this.sessionId = response.sessionId;
 			this.sessionCwds.set(response.sessionId, cwd);
+			this.thoughtLevelState = extractAcpSessionThoughtLevelState({
+				configOptions: response.configOptions,
+			});
 			return response.sessionId;
 		} catch {
 			return null;
@@ -643,6 +665,9 @@ export class HermesChatRuntime implements ChatRuntime {
 			this.loadedSessionId = response.sessionId;
 			this.sessionId = response.sessionId;
 			this.sessionCwds.set(response.sessionId, cwd);
+			this.thoughtLevelState = extractAcpSessionThoughtLevelState({
+				configOptions: response.configOptions,
+			});
 			return true;
 		} catch {
 			return false;
@@ -660,6 +685,13 @@ export class HermesChatRuntime implements ChatRuntime {
 
 		if (normalized.type === 'commands') {
 			this.setSupportedCommands(normalized.commands);
+			return;
+		}
+
+		if (normalized.type === 'config_options') {
+			this.thoughtLevelState = extractAcpSessionThoughtLevelState({
+				configOptions: normalized.configOptions,
+			});
 			return;
 		}
 
@@ -711,6 +743,15 @@ export class HermesChatRuntime implements ChatRuntime {
 	private async handlePermissionRequest(
 		request: AcpRequestPermissionRequest,
 	): Promise<AcpRequestPermissionResponse> {
+		// YOLO mode: auto-approve with allow_always
+		if (this.plugin.settings.permissionMode === 'yolo') {
+			const allowAlways = request.options.find((o) => o.kind === 'allow_always')
+				?? request.options.find((o) => o.kind === 'allow_once');
+			if (allowAlways) {
+				return { outcome: { outcome: 'selected', optionId: allowAlways.optionId } };
+			}
+		}
+
 		if (!this.approvalCallback) {
 			return { outcome: { outcome: 'cancelled' } };
 		}

@@ -19,6 +19,12 @@ export interface HermesBaseModel {
 
 export const HERMES_DEFAULT_THINKING_LEVEL = 'default';
 
+export const HERMES_EFFORT_LEVELS: Array<{ value: string; label: string }> = [
+  { value: 'low', label: 'Low' },
+  { value: 'default', label: 'Default' },
+  { value: 'high', label: 'High' },
+];
+
 const HERMES_MODEL_PREFIX = 'hermes:';
 
 export function isHermesModelSelectionId(model: string): boolean {

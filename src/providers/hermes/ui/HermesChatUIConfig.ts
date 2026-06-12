@@ -1,5 +1,6 @@
 import type {
   ProviderChatUIConfig,
+  ProviderPermissionModeToggleConfig,
   ProviderReasoningOption,
   ProviderUIOption,
 } from '../../../core/providers/types';
@@ -7,6 +8,7 @@ import {
   decodeHermesModelId,
   encodeHermesModelId,
   HERMES_DEFAULT_THINKING_LEVEL,
+  HERMES_EFFORT_LEVELS,
   isHermesModelSelectionId,
   resolveHermesBaseModelRawId,
 } from '../models';
@@ -16,6 +18,13 @@ const HERMES_MODELS: ProviderUIOption[] = [
   { value: 'hermes', label: 'Hermes', description: 'ACP runtime' },
 ];
 const DEFAULT_CONTEXT_WINDOW = 128_000;
+
+const HERMES_PERMISSION_MODE_TOGGLE: ProviderPermissionModeToggleConfig = {
+  inactiveValue: 'normal',
+  inactiveLabel: 'Safe',
+  activeValue: 'yolo',
+  activeLabel: 'YOLO',
+};
 
 export const hermesChatUIConfig: ProviderChatUIConfig = {
   getModelOptions(settings): ProviderUIOption[] {
@@ -68,11 +77,11 @@ export const hermesChatUIConfig: ProviderChatUIConfig = {
   },
 
   isAdaptiveReasoningModel(): boolean {
-    return false;
+    return true;
   },
 
   getReasoningOptions(): ProviderReasoningOption[] {
-    return [];
+    return HERMES_EFFORT_LEVELS;
   },
 
   getDefaultReasoningValue(): string {
@@ -101,7 +110,10 @@ export const hermesChatUIConfig: ProviderChatUIConfig = {
 
     const baseRawId = resolveHermesBaseModelRawId(rawModelId);
     settingsBag.model = encodeHermesModelId(baseRawId);
-    settingsBag.effortLevel = HERMES_DEFAULT_THINKING_LEVEL;
+
+    const hermesSettings = getHermesProviderSettings(settingsBag);
+    settingsBag.effortLevel = hermesSettings.preferredThinkingByModel[baseRawId]
+      ?? HERMES_DEFAULT_THINKING_LEVEL;
   },
 
   normalizeModelVariant(model: string, settings: Record<string, unknown>): string {
@@ -116,6 +128,10 @@ export const hermesChatUIConfig: ProviderChatUIConfig = {
 
   getCustomModelIds(): Set<string> {
     return new Set<string>();
+  },
+
+  getPermissionModeToggle(): ProviderPermissionModeToggleConfig | null {
+    return HERMES_PERMISSION_MODE_TOGGLE;
   },
 };
 

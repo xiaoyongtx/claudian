@@ -124,6 +124,8 @@ export interface SessionMetadata {
   usage?: UsageInfo;
   /** Assistant checkpoint identifier for resumeAtMessageId after rewind. */
   resumeAtMessageId?: string;
+  /** Persisted chat messages for session restore. */
+  messages?: ChatMessage[];
 }
 
 /**
