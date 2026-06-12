@@ -285,6 +285,7 @@ export class HermesChatRuntime implements ChatRuntime {
 		const activeTurn = this.activeTurn;
 		try {
 			await this.applySelectedModel(sessionId, queryOptions);
+			await this.applyThinkingLevel(sessionId);
 		} catch (error) {
 			yield {
 				type: 'error',
@@ -589,6 +590,34 @@ export class HermesChatRuntime implements ChatRuntime {
 		this.currentSessionModelId = selectedRawModelId;
 	}
 
+	private async applyThinkingLevel(sessionId: string): Promise<void> {
+		if (!this.connection || !this.thoughtLevelState?.configId) {
+			return;
+		}
+
+		const providerSettings = this.plugin.settings as unknown as Record<string, unknown>;
+		const hermesSettings = getHermesProviderSettings(providerSettings);
+		const rawModelId = this.currentSessionModelId ?? '';
+		const preferred = rawModelId
+			? hermesSettings.preferredThinkingByModel[rawModelId]
+			: undefined;
+		const level = preferred ?? HERMES_DEFAULT_THINKING_LEVEL;
+
+		const isAvailable = this.thoughtLevelState.availableLevels.some(
+			(item) => item.id === level,
+		);
+		if (!isAvailable) {
+			return;
+		}
+
+		await this.connection.setConfigOption({
+			configId: this.thoughtLevelState.configId,
+			sessionId,
+			type: 'select',
+			value: level,
+		});
+	}
+
 	private resolveSelectedRawModelId(queryOptions?: ChatRuntimeQueryOptions): string | null {
 		const providerSettings = this.plugin.settings as unknown as Record<string, unknown>;
 		const hermesSettings = getHermesProviderSettings(providerSettings);
@@ -822,6 +851,7 @@ export class HermesChatRuntime implements ChatRuntime {
 		this.sessionId = null;
 		this.loadedSessionId = null;
 		this.currentSessionModelId = null;
+		this.thoughtLevelState = null;
 		this.setSupportedCommands([]);
 	}
 
