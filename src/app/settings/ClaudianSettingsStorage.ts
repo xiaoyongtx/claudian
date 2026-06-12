@@ -135,6 +135,7 @@ function normalizeProviderConfigs(value: unknown): ProviderConfigMap {
 const HOST_SCOPED_PROVIDER_CONFIG_FIELDS: Record<string, string[]> = {
   claude: ['cliPathsByHost'],
   codex: ['cliPathsByHost', 'installationMethodsByHost', 'wslDistroOverridesByHost'],
+  hermes: ['cliPathsByHost'],
   opencode: ['cliPathsByHost'],
   pi: ['cliPathsByHost'],
 };
