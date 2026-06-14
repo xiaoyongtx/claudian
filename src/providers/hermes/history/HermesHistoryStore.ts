@@ -10,7 +10,7 @@ type StoredRow = Record<string, unknown>;
 const HERMES_MESSAGE_ROW_SQL = buildHermesMessageRowsSql('?');
 const HERMES_SCHEMA_VERSION_SQL = 'SELECT schema_version FROM pragma_user_version;';
 const HERMES_HYDRATION_DIAGNOSTIC_ID_PREFIX = 'hermes-hydration-error';
-const HERMES_SUPPORTED_SCHEMA_VERSION = 11;
+const HERMES_SUPPORTED_SCHEMA_VERSION = 14;
 
 interface SqliteModule {
   DatabaseSync: new (location: string, options?: Record<string, unknown>) => {
